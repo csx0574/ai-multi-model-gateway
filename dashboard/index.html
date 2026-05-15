@@ -1,236 +1,97 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AI Gateway - 成本仪表板</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <style>
-        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
-        .metric-card { @apply bg-white rounded-xl shadow-sm border border-gray-100 p-6; }
-    </style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI Multi-Model Gateway — 一个 API 调用 43 个 LLM</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; background: #0a0a0f; color: #e0e0e0; }
+    .hero { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 40px 20px; text-align: center; background: radial-gradient(ellipse at 50% 0%, #1a1a2e 0%, #0a0a0f 70%); }
+    .badge { background: linear-gradient(135deg, #667eea22, #764ba222); border: 1px solid #667eea44; color: #667eea; font-size: 12px; font-weight: 700; padding: 6px 16px; border-radius: 100px; margin-bottom: 24px; text-transform: uppercase; letter-spacing: 1px; }
+    h1 { font-size: clamp(32px, 6vw, 56px); font-weight: 800; line-height: 1.1; margin-bottom: 20px; }
+    h1 .gradient { background: linear-gradient(135deg, #667eea, #764ba2, #f093fb); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .subtitle { font-size: 18px; color: #888; max-width: 520px; line-height: 1.6; margin-bottom: 40px; }
+    .buttons { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+    .btn-primary { background: linear-gradient(135deg, #667eea, #764ba2); color: #fff; padding: 14px 32px; border-radius: 10px; font-weight: 700; font-size: 15px; text-decoration: none; transition: transform 0.1s, box-shadow 0.2s; display: inline-block; }
+    .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 8px 30px rgba(102,126,234,0.4); }
+    .btn-secondary { background: #1a1a28; border: 1px solid #2a2a3a; color: #e0e0e0; padding: 14px 32px; border-radius: 10px; font-weight: 600; font-size: 15px; text-decoration: none; transition: border-color 0.2s; display: inline-block; }
+    .btn-secondary:hover { border-color: #667eea; }
+    .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 20px; max-width: 900px; margin: 60px auto; padding: 0 20px; }
+    .feature { background: #12121a; border: 1px solid #1e1e2e; border-radius: 14px; padding: 24px; text-align: left; }
+    .feature-icon { font-size: 28px; margin-bottom: 12px; }
+    .feature h3 { font-size: 16px; font-weight: 700; margin-bottom: 8px; color: #fff; }
+    .feature p { font-size: 14px; color: #666; line-height: 1.5; }
+    .api-demo { background: #12121a; border: 1px solid #1e1e2e; border-radius: 14px; padding: 28px; max-width: 640px; margin: 40px auto; text-align: left; }
+    .api-demo h3 { font-size: 14px; color: #888; margin-bottom: 12px; text-transform: uppercase; letter-spacing: 0.5px; }
+    pre { background: #0a0a0f; border-radius: 8px; padding: 16px; font-size: 13px; overflow-x: auto; line-height: 1.6; color: #a0a0b0; }
+    .providers { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 40px; }
+    .provider-tag { background: #1a1a28; border: 1px solid #2a2a3a; color: #666; font-size: 12px; padding: 4px 12px; border-radius: 100px; }
+    .footer { text-align: center; padding: 40px 20px; color: #444; font-size: 13px; }
+    .footer a { color: #667eea; text-decoration: none; }
+  </style>
 </head>
-<body class="bg-gray-50 min-h-screen">
-    <div class="max-w-6xl mx-auto px-6 py-8">
-        <!-- Header -->
-        <div class="flex justify-between items-center mb-8">
-            <div>
-                <h1 class="text-2xl font-bold text-gray-900">AI Gateway Dashboard</h1>
-                <p class="text-gray-500 text-sm mt-1">多模型路由与成本优化网关</p>
-            </div>
-            <div class="flex items-center gap-3">
-                <span id="status" class="flex items-center gap-2 text-sm text-gray-500">
-                    <span class="w-2 h-2 rounded-full bg-gray-300"></span>
-                    连接中...
-                </span>
-                <button onclick="refresh()" class="text-sm text-blue-600 hover:text-blue-700">刷新</button>
-            </div>
-        </div>
-
-        <!-- 今日概览 -->
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-            <div class="metric-card">
-                <p class="text-sm text-gray-500 mb-1">今日请求</p>
-                <p id="today-requests" class="text-3xl font-bold text-gray-900">-</p>
-            </div>
-            <div class="metric-card">
-                <p class="text-sm text-gray-500 mb-1">今日成本</p>
-                <p id="today-cost" class="text-3xl font-bold text-green-600">-</p>
-            </div>
-            <div class="metric-card">
-                <p class="text-sm text-gray-500 mb-1">今日 Token</p>
-                <p id="today-tokens" class="text-3xl font-bold text-gray-900">-</p>
-            </div>
-        </div>
-
-        <!-- 图表 -->
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
-            <div class="metric-card">
-                <h3 class="font-semibold text-gray-700 mb-4">本周成本趋势</h3>
-                <canvas id="weekChart" height="200"></canvas>
-            </div>
-            <div class="metric-card">
-                <h3 class="font-semibold text-gray-700 mb-4">模型使用分布</h3>
-                <canvas id="modelChart" height="200"></canvas>
-            </div>
-        </div>
-
-        <!-- 模型详情 -->
-        <div class="metric-card">
-            <h3 class="font-semibold text-gray-700 mb-4">各模型使用详情</h3>
-            <div class="overflow-x-auto">
-                <table class="w-full text-sm">
-                    <thead>
-                        <tr class="text-left text-gray-500 border-b">
-                            <th class="pb-3">模型</th>
-                            <th class="pb-3">提供商</th>
-                            <th class="pb-3">请求数</th>
-                            <th class="pb-3">Prompt Tokens</th>
-                            <th class="pb-3">Completion Tokens</th>
-                            <th class="pb-3">总成本</th>
-                            <th class="pb-3">平均延迟</th>
-                        </tr>
-                    </thead>
-                    <tbody id="modelTable" class="text-gray-700">
-                        <tr><td colspan="7" class="py-4 text-center text-gray-400">加载中...</td></tr>
-                    </tbody>
-                </table>
-            </div>
-        </div>
-
-        <!-- API 文档 -->
-        <div class="mt-8 grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div class="metric-card">
-                <h3 class="font-semibold text-gray-700 mb-4">快速测试</h3>
-                <div class="space-y-3">
-                    <div>
-                        <label class="text-xs text-gray-500">模型</label>
-                        <select id="test-model" class="w-full mt-1 px-3 py-2 border rounded-lg text-sm">
-                            <option value="auto">自动路由</option>
-                            <option value="gpt-4o">GPT-4o</option>
-                            <option value="claude-3-5-sonnet">Claude 3.5 Sonnet</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label class="text-xs text-gray-500">消息</label>
-                        <input id="test-message" type="text" value="Hello, world!" 
-                               class="w-full mt-1 px-3 py-2 border rounded-lg text-sm">
-                    </div>
-                    <button onclick="runTest()" class="w-full bg-blue-600 text-white py-2 rounded-lg text-sm hover:bg-blue-700">
-                        发送测试请求
-                    </button>
-                    <div id="test-result" class="text-xs text-gray-500 hidden"></div>
-                </div>
-            </div>
-            <div class="metric-card">
-                <h3 class="font-semibold text-gray-700 mb-4">路由模式说明</h3>
-                <div class="space-y-2 text-sm text-gray-600">
-                    <div class="flex items-start gap-2">
-                        <span class="font-medium text-green-600">cost</span>
-                        <span>优先使用最便宜的模型，适合简单任务</span>
-                    </div>
-                    <div class="flex items-start gap-2">
-                        <span class="font-medium text-blue-600">speed</span>
-                        <span>优先使用响应最快的模型</span>
-                    </div>
-                    <div class="flex items-start gap-2">
-                        <span class="font-medium text-purple-600">balanced</span>
-                        <span>在成本和速度间找平衡</span>
-                    </div>
-                </div>
-            </div>
-        </div>
+<body>
+  <div class="hero">
+    <div class="badge">🔥 43 个模型 · 13 家厂商</div>
+    <h1>一个 API<br><span class="gradient">调用所有主流 LLM</span></h1>
+    <p class="subtitle">统一 OpenAI 兼容端点 · 自动路由到最性价比模型 · 成本精确到每千 token</p>
+    <div class="buttons">
+      <a class="btn-primary" href="https://github.com/csx0574/ai-multi-model-gateway">免费开始 →</a>
+      <a class="btn-secondary" href="https://csx0574--gateway.modal.run">查看 API 文档</a>
     </div>
+    <div class="providers">
+      <span class="provider-tag">OpenAI</span>
+      <span class="provider-tag">Anthropic</span>
+      <span class="provider-tag">Google Gemini</span>
+      <span class="provider-tag">阿里云百炼</span>
+      <span class="provider-tag">DeepSeek</span>
+      <span class="provider-tag">Groq</span>
+      <span class="provider-tag">Mistral</span>
+      <span class="provider-tag">Ollama</span>
+      <span class="provider-tag">SiliconFlow</span>
+      <span class="provider-tag">火山引擎</span>
+      <span class="provider-tag">TogetherAI</span>
+      <span class="provider-tag">Lepton</span>
+      <span class="provider-tag">2.5K+ 本地模型</span>
+    </div>
+  </div>
 
-    <script>
-        const API_BASE = window.location.origin;
-        let weekChart, modelChart;
+  <div class="features">
+    <div class="feature">
+      <div class="feature-icon">⚡</div>
+      <h3>零改动迁移</h3>
+      <p>只需把 <code>https://api.openai.com</code> 换成你的 Gateway 地址，现有代码无需修改</p>
+    </div>
+    <div class="feature">
+      <div class="feature-icon">💰</div>
+      <h3>智能成本节省</h3>
+      <p>简单对话用便宜模型，复杂任务自动升级。每年节省高达 70% 的 LLM 调用费用</p>
+    </div>
+    <div class="feature">
+      <div class="feature-icon">📊</div>
+      <h3>成本一目了然</h3>
+      <p>每个请求的成本实时记录，Dashboard 展示用量分布、趋势分析和 ROI 对比</p>
+    </div>
+    <div class="feature">
+      <div class="feature-icon">🔄</div>
+      <h3>模型热切换</h3>
+      <p>一个端点随时切换模型，无需重新部署。测试不同模型就像换参数一样简单</p>
+    </div>
+  </div>
 
-        async function refresh() {
-            try {
-                const res = await fetch(`${API_BASE}/dashboard`);
-                const data = await res.json();
-                
-                // 更新状态
-                document.getElementById('status').innerHTML = 
-                    '<span class="w-2 h-2 rounded-full bg-green-500"></span> 在线';
-                
-                // 今日数据
-                document.getElementById('today-requests').textContent = data.today.requests.toLocaleString();
-                document.getElementById('today-cost').textContent = '$' + data.today.cost.toFixed(4);
-                document.getElementById('today-tokens').textContent = data.today.tokens.toLocaleString();
-                
-                // 周趋势图
-                if (weekChart) weekChart.destroy();
-                weekChart = new Chart(document.getElementById('weekChart'), {
-                    type: 'line',
-                    data: {
-                        labels: data.week_trend.map(d => d.date),
-                        datasets: [{
-                            label: '成本 ($)',
-                            data: data.week_trend.map(d => d.cost),
-                            borderColor: '#10b981',
-                            tension: 0.3,
-                        }]
-                    },
-                    options: { responsive: true, plugins: { legend: { display: false } } }
-                });
-                
-                // 模型分布
-                if (modelChart) modelChart.destroy();
-                modelChart = new Chart(document.getElementById('modelChart'), {
-                    type: 'doughnut',
-                    data: {
-                        labels: data.by_model.map(m => m.model),
-                        datasets: [{
-                            data: data.by_model.map(m => m.total_cost),
-                            backgroundColor: ['#3b82f6', '#8b5cf6', '#10b981', '#f59e0b', '#ef4444', '#6366f1'],
-                        }]
-                    },
-                    options: { responsive: true }
-                });
-                
-                // 模型表格
-                const tbody = document.getElementById('modelTable');
-                if (data.by_model.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="7" class="py-4 text-center text-gray-400">暂无数据</td></tr>';
-                } else {
-                    tbody.innerHTML = data.by_model.map(m => `
-                        <tr class="border-t">
-                            <td class="py-3 font-mono text-sm">${m.model}</td>
-                            <td class="py-3">${m.provider}</td>
-                            <td class="py-3">${m.requests.toLocaleString()}</td>
-                            <td class="py-3">${m.prompt_tokens.toLocaleString()}</td>
-                            <td class="py-3">${m.completion_tokens.toLocaleString()}</td>
-                            <td class="py-3 text-green-600 font-medium">$${m.total_cost.toFixed(4)}</td>
-                            <td class="py-3">${m.avg_latency_ms.toFixed(0)}ms</td>
-                        </tr>
-                    `).join('');
-                }
-            } catch (e) {
-                document.getElementById('status').innerHTML = 
-                    '<span class="w-2 h-2 rounded-full bg-red-500"></span> 离线';
-            }
-        }
+  <div class="api-demo">
+    <h3>API 使用示例</h3>
+    <pre>curl -X POST https://csx0574--gateway.modal.run/v1/chat/completions \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "auto",
+    "messages": [{"role": "user", "content": "Hello!"}]
+  }'</pre>
+  </div>
 
-        async function runTest() {
-            const model = document.getElementById('test-model').value;
-            const message = document.getElementById('test-message').value;
-            const result = document.getElementById('test-result');
-            
-            result.textContent = '发送中...';
-            result.classList.remove('hidden');
-            
-            try {
-                const res = await fetch(`${API_BASE}/v1/chat/completions`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        model,
-                        messages: [{ role: 'user', content: message }]
-                    })
-                });
-                
-                const headers = {
-                    'x-model': res.headers.get('X-Model'),
-                    'x-cost': res.headers.get('X-Cost'),
-                    'x-latency-ms': res.headers.get('X-Latency-Ms'),
-                };
-                
-                result.innerHTML = `✅ 成功<br>模型: ${headers['x-model']}<br>成本: ${headers['x-cost']}<br>延迟: ${headers['x-latency-ms']}ms`;
-                result.className = 'text-xs text-green-600 mt-2';
-                
-                // 刷新数据
-                setTimeout(refresh, 500);
-            } catch (e) {
-                result.textContent = '❌ 失败: ' + e.message;
-                result.className = 'text-xs text-red-600 mt-2';
-            }
-        }
-
-        // 初始加载
-        refresh();
-    </script>
+  <div class="footer">
+    <a href="https://github.com/csx0574/ai-multi-model-gateway">GitHub</a> · MIT License · Built with Auto Company
+  </div>
 </body>
 </html>
